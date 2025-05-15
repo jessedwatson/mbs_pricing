@@ -1,0 +1,74 @@
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center; /* Center horizontally */
+  width: 100%;
+}
+
+/* Specific centering for navbar */
+.navbar {
+  width: 100%;
+}
+
+.navbar .container-fluid {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+/* Specific centering for main content */
+.container {
+  width: 100%;
+  max-width: 1200px;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-left: 20px !important;
+  padding-right: 20px !important;
+}
+
+/* Specific centering for footer */
+footer {
+  width: 100%;
+  margin-top: auto;
+}
+
+footer .container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* Ensure root element takes full width */
+#root {
+  width: 100%;
+}
+
+.hover-effect:hover {
+  background-color: #f7fafc;
+}
+
+.hover-link:hover {
+  text-decoration: underline;
+}
+
+/* Custom form styles */
+.form-control:focus, 
+.form-select:focus {
+  border-color: #a0aec0;
+  box-shadow: 0 0 0 0.2rem rgba(49, 130, 206, 0.15);
+}
+
+/* Custom table styles */
+.table {
+  --bs-table-striped-bg: #f8fafc;
+}
+
+/* Custom spinner styles */
+.spinner-border {
+  width: 1rem;
+  height: 1rem;
+  border-width: 0.15em;
+}
