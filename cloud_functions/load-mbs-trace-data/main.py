@@ -1,6 +1,11 @@
+'''
+Author: Jesse Watson 
+Date: 2025-05-15 14:00:56
+LastEditors: Jesse Watson
+LastEditTime: 2025-05-15 14:01:05
+'''
+
 from io import StringIO
-import os
-import re
 import pandas as pd
 import zipfile
 from google.cloud import storage
@@ -10,7 +15,7 @@ import pytz
 
 from datetime import datetime
 
-from auxiliary_variables import SCHEMAS, DATASET, TABLE_IDS, ZIP_TO_TABLE, CAMEL_TO_SNAKE_FIELDS, DICTIONARIES, ZIP_FILENAMES
+from auxiliary_variables import SCHEMAS, TABLE_IDS, ZIP_TO_TABLE, CAMEL_TO_SNAKE_FIELDS, DICTIONARIES
 
 
 storage_client = storage.Client()

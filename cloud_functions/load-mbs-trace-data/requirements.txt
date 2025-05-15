@@ -1,0 +1,17 @@
+functions-framework==3.7.0
+Flask==3.0.3
+google-auth==2.30.0
+google-auth-oauthlib==1.2.0
+google-cloud-bigquery==3.24.0
+google-cloud-core==2.4.1
+google-cloud-logging==3.10.0
+google-cloud-storage==2.17.0
+googleapis-common-protos==1.63.1
+numpy==1.26.4
+pandas==1.5.3
+protobuf==4.25.3
+pyarrow==16.1.0
+python-dateutil==2.9.0.post0
+pytz==2024.1
+six==1.16.0
+zipfile36
