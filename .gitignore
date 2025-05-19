@@ -1,1 +1,5 @@
 mbs_venv/
+# Ignore Jupyter notebook checkpoints
+**/.ipynb_checkpoints/
+**/*-checkpoint.ipynb
+
