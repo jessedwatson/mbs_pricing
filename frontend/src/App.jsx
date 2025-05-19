@@ -22,7 +22,7 @@ function App() {  +7
   const [searchValues, setSearchValues] = useState({
     cusip: '36192UMD4',
     amount: 100,
-    tradeConfig: 'D-D-0' // Default to Dealer to Dealer with reportingpartyside=1 (Buy)
+    tradeConfig: 'dealer_dealer' // Default to Dealer to Dealer with reportingpartyside=1 (Buy)
   });
 
   // State for pricing results
@@ -39,14 +39,9 @@ function App() {  +7
   // Keep the keys as the actual values for easier server extraction
   // But display user-friendly text for the UI
   const tradeConfigOptions = [
-    { key: 'D-D-0', text: 'Dealer → Dealer (Buy)' },
-    { key: 'D-C-0', text: 'Dealer → Customer (Buy)' },
-    { key: 'D-A-0', text: 'Dealer → Non-member Affiliate (Buy)' },
-    { key: 'D-T-0', text: 'Dealer → ATS (Buy)' },
-    { key: 'T-D-0', text: 'ATS → Dealer (Buy)' },
-    { key: 'D-A-1', text: 'Dealer → Non-member Affiliate (Sell)' },
-    { key: 'D-D-1', text: 'Dealer → Dealer (Sell)' },
-    { key: 'D-C-1', text: 'Dealer → Customer (Sell)' }
+    { key: 'dealer_dealer', text: 'Dealer dealer' },
+    { key: 'dealer_buy', text: 'Dealer buy' },
+    { key: 'dealer_sell', text: 'Dealer sell' }
   ];
 
   // Check auth state on component mount

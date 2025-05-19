@@ -100,7 +100,7 @@ function MBSSearchForm({ searchValues, setSearchValues, tradeConfigOptions, onSu
                 </InputGroup>
               </Form.Group>
             </Col>
-            {/* <Col md={3}>
+            <Col md={3}>
               <Form.Group>
                 <Form.Label 
                   className="text-secondary mb-2"
@@ -126,7 +126,7 @@ function MBSSearchForm({ searchValues, setSearchValues, tradeConfigOptions, onSu
                   ))}
                 </Form.Select>
               </Form.Group>
-            </Col> */}
+            </Col>
             <Col md="auto" style={{ paddingBottom: '1px' }}>
               {isPricing ? (
                 <Button 
