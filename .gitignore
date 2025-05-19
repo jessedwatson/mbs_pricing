@@ -1,5 +1,4 @@
 mbs_venv/
-# Ignore Jupyter notebook checkpoints
+.DS_Store
 **/.ipynb_checkpoints/
 **/*-checkpoint.ipynb
-
