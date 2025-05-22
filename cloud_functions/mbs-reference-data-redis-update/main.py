@@ -44,7 +44,6 @@ REFERENCE_DATA_REDIS_CLIENT = redis.Redis(host='10.252.29.123', port=6379, db=0)
 FIRST_RECORD_VALID_FROM_DATE = '2010-01-01'    # ficc convention to denote the first entry of the reference data (arbitrary date in the past)
 MAX_NUM_DAYS_FOR_REFERENCE_DATA_POINT_IN_TIME = 390    # number of days for which if there are more than reference data updates for a particular CUSIP; this value should be the same as `MAX_NUM_DAYS_FOR_TRADES_IN_HISTORY` in `cloud_functions/fast_trade_history_redis_update/main.py`
 
-# feature names must be identical to `modules/auxiliary_variables.py::REFERENCE_DATA_FEATURES`
 REFERENCE_DATA_FEATURES = [
     "cusip",
     "rdid",
@@ -157,7 +156,7 @@ def get_deque_to_upload_to_redis(cusip: str, reference_data: np.ndarray, valid_f
         if reference_data_deque is None: reference_data_deque = pickle.loads(REFERENCE_DATA_REDIS_CLIENT.get(cusip))
         
         past_date_threshold = datetime.now().date() - timedelta(days=MAX_NUM_DAYS_FOR_REFERENCE_DATA_POINT_IN_TIME)    # get the date which is `MAX_NUM_DAYS_FOR_REFERENCE_DATA_POINT_IN_TIME` in the past from the current date
-        pos_ref_valid_to_date = REFERENCE_DATA_FEATURES.index('trace_ref_data_valid_from_date')
+        pos_ref_valid_to_date = REFERENCE_DATA_FEATURES.index('trace_ref_data_valid_to_date')
         
         # iterate backwards through the deque and remove reference data snapshot if the reference data valid to date is older than `MAX_NUM_DAYS_FOR_REFERENCE_DATA_POINT_IN_TIME` in the past from the current date; iterating backwards since reference data numpy arrays are in descending order of `trace_ref_valid_from_date`
         while len(reference_data_deque) > 0 and (reference_data_deque[-1][pos_ref_valid_to_date]).date() < past_date_threshold:    # need to use `.date()` since the `ref_valid_to_date` is a pd.Timestamp
