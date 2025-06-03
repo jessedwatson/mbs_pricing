@@ -1,6 +1,10 @@
 """
-MBS AI Pricing Engine - Minimal Implementation
+MBS AI Pricing Engine Server on a Cloud Function
+Written by Gil Shulman
+Date: 2025-06-02
+Last updated: 2025-06-02
 """
+
 import os
 import pickle
 import logging
@@ -10,125 +14,275 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from google.cloud import bigquery
 import lightgbm as lgb
+import redis
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
 
-# Define constants
+# Initialize Redis clients for local development
+# redis-cli -p 6379    # for mbs-reference-data-deque
+# redis-cli -p 6380    # for mbs-trade-history
+
+# Note: In production, these should be set to the actual Redis instances:
+# -L 6379:10.252.29.123:6379 \ mbs-reference-data-deque
+# -L 6380:10.76.97.155:6379  # mbs-trade-history
+
+ref_redis_client = redis.Redis(host='localhost', port=6379, db=0, decode_responses=False) #10.252.29.123
+trsdes_redis_client = redis.Redis(host='localhost', port=6380, db=0, decode_responses=False) #10.76.97.155:6379
+
+os.environ['GOOGLE_APPLICATION_CREDENTIALS'] = '/Users/gil/git/ficc/creds.json'
+
 MODEL_PATH = "model.pkl"
-TRADE_HISTORY_FEATURES = ['price', 'quantity', 'reporting_party_type', 'contra_party_type']
-
-IDENTIFIERS = ['execution_date_time', 'recent', 'cusip', 'rdid', 'unique_cusip_trade_id']
-TRADE_TYPE_FEATURES = ['reporting_party_type', 'contra_party_type']    # TODO: add these as part of user input
-TRADE_SPECIFIC_FEATURES = ['change_indicator', 'quantity_indicator']
-TRADE_HISTORY_FEATURES = ['price', 'quantity', 'reporting_party_type', 'contra_party_type', 'execution_date_time']
+ENCODERS_PICKLE_FILENAME = 'encoders.pkl'
+FEATURES_AND_LABEL_PICKLE_FILENAME = 'features_and_label.pkl'
+TRADE_HISTORY_FEATURES = ['price', 'quantity', 'execution_date_time', 'trade_type']
 TRADE_HISTORY_FEATURES_POST_PROCESSING = [f'last_{feature}' if feature != 'execution_date_time' else 'last_seconds_ago' for feature in TRADE_HISTORY_FEATURES]    # put `last_` prefix on all of the features an replace `execution_date_time` with `last_seconds_ago`
 
-with open('reference_data_dict.pkl', 'rb') as f:
-    reference_data_dict = pickle.load(f)
 
-with open('most_recent_trade_dict.pkl', 'rb') as f:
-    most_recent_trade_dict = pickle.load(f)
+FEATURES_FOR_EACH_TRADE_IN_HISTORY = {
+    'cusip': 'STRING',
+    'TRACE_INST_ORDR_ASC': 'INTEGER',
+    'TRACE_INST_ORDR_DESC': 'INTEGER',
+    'as_of_indicator': 'STRING',
+    'ats_indicator': 'STRING',
+    'bsym': 'STRING',
+    'change_indicator': 'STRING',
+    'contra_party_type': 'STRING',
+    'corrected_dissemination_date': 'TIMESTAMP',
+    'corrected_message_seq_number': 'INTEGER',
+    'dissemination_date': 'TIMESTAMP',
+    'exchange': 'STRING',
+    'execution_date_time': 'DATETIME',
+    'factor': 'FLOAT',
+    'finra_created_date': 'DATETIME',
+    'finra_trade_type_id': 'INTEGER',
+    'high_price': 'FLOAT',
+    'last_sale_price': 'FLOAT',
+    'low_price': 'FLOAT',
+    'mbs_message_type': 'INTEGER',
+    'message_seq_number': 'INTEGER',
+    'original_dissemination_date': 'TIMESTAMP',
+    'original_message_seq_number': 'INTEGER',
+    'price': 'FLOAT',
+    'quantity': 'INTEGER',
+    'quantity_indicator': 'STRING',
+    'rdid': 'STRING',
+    'rdid_to_cusip_valid_from_date': 'DATETIME',
+    'rdid_to_cusip_valid_to_date': 'DATETIME',
+    'remuneration': 'STRING',
+    'reporting_party_side': 'INTEGER',
+    'reporting_party_type': 'STRING',
+    'sale_condition_3': 'STRING',
+    'sale_condition_4': 'STRING',
+    'settlement_date': 'DATE',
+    'special_price_indicator': 'STRING',
+    'sub_product_type': 'STRING',
+    'symbol': 'STRING',
+    'trace_cusip': 'STRING',
+    'trace_valid_from_date': 'TIMESTAMP',
+    'trace_valid_to_date': 'TIMESTAMP',
+    'trade_id': 'STRING',
+    'trade_type': 'STRING'
+}
 
-with open('categorical_features.pkl', 'rb') as f:
-    categorical_features = pickle.load(f)
+REFERENCE_DATA_FEATURES = [
+    "cusip",
+    "rdid",
+    "wac",
+    "wam",
+    "wala",
+    "average_loan_size",
+    "loan_to_value",
+    "agency",
+    "mortgage_product",
+    "amortization_type",
+    "description",
+    "coupon",
+    "trace_ref_data_upload_datetime",
+    "trace_ref_data_valid_from_date",
+    "trace_ref_data_valid_to_date",
+    "rdid_to_cusip_upload_datetime",
+    "rdid_to_cusip_valid_from_date",
+    "rdid_to_cusip_valid_to_date"
+]
 
+def load_pickle_file_if_it_exists(pickle_filename: str, with_creation_date_time: bool = True):
+    """Load pickle file using the notebook's pattern - objects are saved as (obj, timestamp)"""
+    if os.path.exists(pickle_filename):
+        print(f'Loading {pickle_filename} ...')
+        with open(pickle_filename, 'rb') as f:
+            obj = pickle.load(f)
+        if with_creation_date_time and isinstance(obj, tuple):
+            actual_obj, creation_date_time = obj
+            print(f'{pickle_filename} was created on {creation_date_time}.')
+            return actual_obj
+        else:
+            return obj
+    else:
+        print(f'Could not find {pickle_filename}.')
+        return None
 
-# def get_reference_data(cusip):
-#     """Get reference data for a CUSIP from BigQuery."""
-#     client = bigquery.Client()
-#     query = f"""
-#     SELECT cusip, agency, mortgage_product, amortization_type, coupon, wac, wam, 
-#            wala, average_loan_size, loan_to_value
-#     FROM (
-#         SELECT *, ROW_NUMBER() OVER (PARTITION BY cusip ORDER BY upload_datetime DESC) AS row_number
-#         FROM `eng-reactor-287421.mbs_data.trace_ref_data`
-#     ) 
-#     WHERE row_number = 1 AND cusip = @cusip
-#     """
+def align_categorical_features(
+        df: pd.DataFrame, 
+        categorical_features: list, 
+        encoders: dict = None, 
+        performing_inference: bool = False
+    ) -> tuple[pd.DataFrame, dict]:
+    '''Need to align categorical features to ensure consistent ordering across different datasets since 
+    LightGBM treats categorical features as integer-encoded categories with a specific set of allowable 
+    values (category dtype). If two separate DataFrames are processed independently, their categorical 
+    features might have different internal category orders, even if the column names and dtypes match. 
+    When performing inference, we must use the encoders as the training data, and these cannot be 
+    generated from the input dataframe (data upon which we are performing inference).'''
+    if not performing_inference:
+        encoders_from_data = {
+            col: sorted(df[col].cat.categories)
+            for col in categorical_features
+            if col in df.columns
+        }
+        # Capture aligned & sorted category levels
+        if encoders is None:
+            encoders = encoders_from_data
+        else:
+            assert encoders == encoders_from_data, f"Encoders do not match. Encoders from data: {encoders_from_data}, Encoders from function: {encoders}"
+    else:
+        assert encoders is not None, "Encoders must be provided when performing inference."
     
-#     query_params = [bigquery.ScalarQueryParameter("cusip", "STRING", cusip)]
-#     job_config = bigquery.QueryJobConfig(query_parameters=query_params)
+    # Sort categories alphabetically for consistency
+    for col in categorical_features:
+        if col in df.columns:
+            df[col] = df[col].cat.set_categories(encoders[col])
     
-#     try:
-#         df = client.query(query, job_config=job_config).result().to_dataframe()
-#         return {} if df.empty else df.iloc[0].to_dict()
-#     except Exception as e:
-#         logger.error(f"Error getting reference data: {e}")
-#         return {}
+    return df, encoders
 
-# def get_recent_trade(cusip):
-#     """Get most recent trade for a CUSIP from BigQuery."""
-#     client = bigquery.Client()
-#     query = f"""
-#     SELECT price, quantity, reporting_party_type, contra_party_type, execution_date_time
-#     FROM `eng-reactor-287421.mbs_auxiliary_views.mbs_materialized_trade_history`
-#     WHERE CUSIP = @cusip
-#     ORDER BY execution_date_time DESC
-#     LIMIT 1
-#     """
-    
-#     query_params = [bigquery.ScalarQueryParameter("cusip", "STRING", cusip)]
-#     job_config = bigquery.QueryJobConfig(query_parameters=query_params)
-    
-#     try:
-#         df = client.query(query, job_config=job_config).result().to_dataframe()
-#         if df.empty:
-#             return {f"last_{f}": np.nan for f in TRADE_HISTORY_FEATURES + ['seconds_ago']}
-            
-#         row = df.iloc[0]
-#         seconds_ago = (datetime.now(ZoneInfo("America/New_York")).replace(tzinfo=None) - 
-#                       row['execution_date_time']).total_seconds()
-        
-#         return {
-#             "last_price": row['price'],
-#             "last_quantity": row['quantity'],
-#             "last_reporting_party_type": row['reporting_party_type'],
-#             "last_contra_party_type": row['contra_party_type'],
-#             "last_seconds_ago": seconds_ago
-#         }
-#     except Exception as e:
-#         logger.error(f"Error getting recent trade: {e}")
-#         return {f"last_{f}": np.nan for f in TRADE_HISTORY_FEATURES + ['seconds_ago']}
-
-def convert_object_to_categorical(df: pd.DataFrame, categorical_features: list = None):
+def convert_object_to_categorical(
+        df: pd.DataFrame, 
+        categorical_features: list = None, 
+        encoders: dict = None, 
+        performing_inference: bool = False
+    ) -> tuple[pd.DataFrame, list, dict]:
     if categorical_features is None:
-        categorical_features = df.select_dtypes(include=['object']).columns.tolist()    # use `.tolist()` here beause `lgb.Dataset` creation requires `categorical_features` to be a list otherwise `pandas.Index object is not a native list`
-    df[categorical_features] = df[categorical_features].astype('category')
-    return df, categorical_features
-
-def get_reference_data_and_most_recent_trade(cusip: str, quantity: int) -> pd.DataFrame:
-    reference_data = reference_data_dict[cusip]
-    most_recent_trade = most_recent_trade_dict.get(cusip, {feature: np.nan for feature in TRADE_HISTORY_FEATURES_POST_PROCESSING})
+        if encoders is None:
+            categorical_features = df.select_dtypes(include=['object']).columns.tolist()    # these should only contain features that are being used for prediction and so all object features should be categorical
+            print(f"Creating the categorical features since they were not provided ...")
+        else:
+            categorical_features = list(encoders.keys())
+            
+    print(f"Converting the following {len(categorical_features)} features to categorical: {categorical_features}")
+    print("Existing columns:", df.columns.tolist())
     
+    missing = [col for col in categorical_features if col not in df.columns]
+    assert len(missing) == 0, f"Categorical features missing from the dataframe: {missing}."
+
+    df[categorical_features] = df[categorical_features].astype('category')
+    columns_with_category_dtype = df.select_dtypes(include=['category']).columns.tolist()
+    assert len(columns_with_category_dtype) == len(categorical_features), f"Not all categorical features were converted to category dtype. {len(columns_with_category_dtype)} out of {len(categorical_features)} were converted."
+
+    df, encoders = align_categorical_features(df, categorical_features, encoders, performing_inference=performing_inference)
+    return df, categorical_features, encoders
+
+def get_reference_data_and_most_recent_trade(cusip: str, quantity: int, trade_type: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    VALID_TRADE_TYPES = ['dealer_dealer', 'dealer_buy', 'dealer_sell']
+    assert trade_type in VALID_TRADE_TYPES, f'Trade type {trade_type} is not valid. Valid trade types are: {VALID_TRADE_TYPES}' #keep this, saves us from making mistakes
+    
+    # Load encoders and features used for prediction:
+    ENCODERS = load_pickle_file_if_it_exists('encoders.pkl')
+    features_and_label = load_pickle_file_if_it_exists('features_and_label.pkl')
+    FEATURES_USED_FOR_PREDICTION, _ = features_and_label
+        
+    # Get reference data from Redis:
+    ref_data_raw = ref_redis_client.get(cusip)
+
+    # Redis client is set with decode_responses=False, so data is already bytes?
+    ref_data_deque = pickle.loads(ref_data_raw)
+    # Get the most recent reference data (first item in deque)? 
+    ref_array = ref_data_deque[0] #TODO: check if this is correct, it is based on the notebook logic
+    
+    print(f"\nReference data from Redis (numpy array): {ref_array}")
+    
+    # Convert numpy array to dictionary using REFERENCE_DATA_FEATURES as keys
+    reference_data = {}
+    for i, feature in enumerate(REFERENCE_DATA_FEATURES):
+        value = ref_array[i]
+        # Skip features NOT needed for model prediction (IDs, timestamps, etc.)
+        if feature in ['cusip', 'rdid', 'description', 'trace_ref_data_upload_datetime', 
+                      'trace_ref_data_valid_from_date', 'trace_ref_data_valid_to_date',
+                      'rdid_to_cusip_upload_datetime', 'rdid_to_cusip_valid_from_date', 
+                      'rdid_to_cusip_valid_to_date']:
+            continue
+        # Handle NaN values properly
+        if pd.isna(value):
+            reference_data[feature] = np.nan
+        else:
+            reference_data[feature] = value
+    
+    print(f"\nMapped reference_data dict: {reference_data}")
+
+    
+    # Get trade history from Redis
+    trade_data_raw = trsdes_redis_client.get(cusip)
+    if trade_data_raw:
+        # Redis client is set with decode_responses=False, data is bytes?
+        trade_data_deque = pickle.loads(trade_data_raw)
+        # TODO: Get the most recent trade (first item in deque) - is this correct?
+        trade_array = trade_data_deque[0]
+        
+        print(f"\nTrade data from Redis (numpy array): {trade_array}")
+        
+        # Extract relevant trade features
+        # Need to map FEATURES_FOR_EACH_TRADE_IN_HISTORY to get indices
+        trade_features_indices = {feature: i for i, feature in enumerate(FEATURES_FOR_EACH_TRADE_IN_HISTORY.keys())}
+        
+        most_recent_trade = {}
+        # Use TRADE_HISTORY_FEATURES from notebook: ['price', 'quantity', 'execution_date_time', 'trade_type']
+        for feature in TRADE_HISTORY_FEATURES:
+            if feature in trade_features_indices:
+                value = trade_array[trade_features_indices[feature]]
+                if feature == 'execution_date_time':
+                    # Calculate seconds ago
+                    seconds_ago = (datetime.now(ZoneInfo("America/New_York")).replace(tzinfo=None) - 
+                                 pd.to_datetime(value)).total_seconds()
+                    most_recent_trade['last_seconds_ago'] = seconds_ago
+                else:
+                    most_recent_trade[f'last_{feature}'] = value
+        
+        print(f"\nMapped most_recent_trade dict: {most_recent_trade}")
+    else:
+        # Notebook logic: use NaN for all features if no trade history
+        most_recent_trade = {feature: np.nan for feature in TRADE_HISTORY_FEATURES_POST_PROCESSING}
+        print(f"\nNo trade history found, using NaN values")
+    
+    # Combine all features (notebook logic)
     all_features = reference_data | most_recent_trade
     all_features['quantity'] = quantity
+    all_features['trade_type'] = trade_type
+    
+    print(f"\nCombined all_features dict: {all_features}")
 
+    # Convert to DataFrame
     all_features = pd.DataFrame([all_features])
-    all_features, _ = convert_object_to_categorical(all_features, categorical_features)    # allows inference with LightGBM model
-    return all_features
+        
+    all_features, _, _ = convert_object_to_categorical(all_features, None, ENCODERS, performing_inference=True)
+    
+    # Split features exactly like notebook
+    extra_features = list(set(all_features.columns) - set(FEATURES_USED_FOR_PREDICTION))
+    
+    print(f"\nFinal DataFrame:")
+    print(all_features)
+    print(f"\nExtra features not used for prediction: {extra_features}")
+    
+    return all_features[FEATURES_USED_FOR_PREDICTION], all_features[extra_features]
 
-def calculate_price(cusip, amount, reporting_party_type=None, counterparty_type=None, reporting_party_side=None):
-    #print(f"**calculate_price** Calculating price for CUSIP {cusip}, amount: {amount}, reporting_party_type: {reporting_party_type}, counterparty_type: {counterparty_type}, reporting_party_side: {reporting_party_side}")
-    """Calculate price for MBS security."""
-    # try:
-    # Load model
+def calculate_price(cusip, amount, trade_type):
     with open(MODEL_PATH, 'rb') as f:
         model = pickle.load(f)
-    #print(f"**calculate_price** Model loaded")
             
-    input_df = get_reference_data_and_most_recent_trade(cusip, amount)
-    #print(f"**calculate_price** Input dataframe created {input_df}")
+    input_df, _ = get_reference_data_and_most_recent_trade(cusip, amount, trade_type)
+    print(f"**calculate_price** Input dataframe created \n {input_df.to_markdown()}")
     # Predict
     price = float(model.predict(input_df)[0])
-    #print(f"**calculate_price** Price predicted {price}")
+    print(f"**calculate_price** Price predicted {price}")
     
     return {
         "cusip": cusip,
         "predicted_price": round(price, 3)
     }
     
-    # except Exception as e:
-    #     logger.error(f"Error calculating price: {e}")
-    #     return {"error": str(e)}
