@@ -2,16 +2,17 @@
 MBS AI Pricing Engine Server on a Cloud Function
 Written by Gil Shulman
 Date: 2025-06-02
-Last updated: 2025-06-02
+Last updated: 2025-06-03
 """
 
 import os
 import pickle
 import pandas as pd
 import numpy as np
+import redis
 from datetime import datetime
 from zoneinfo import ZoneInfo
-import redis
+from auxiliary_functions import run_five_times_before_raising_redis_connector_error
 
 
 # Initialize Redis clients for local development
@@ -23,7 +24,7 @@ import redis
 # -L 6380:10.76.97.155:6379  # mbs-trade-history
 
 ref_redis_client = redis.Redis(host='localhost', port=6379, db=0, decode_responses=False) #10.252.29.123
-trsdes_redis_client = redis.Redis(host='localhost', port=6380, db=0, decode_responses=False) #10.76.97.155:6379
+trades_redis_client = redis.Redis(host='localhost', port=6380, db=0, decode_responses=False) #10.76.97.155:6379
 
 os.environ['GOOGLE_APPLICATION_CREDENTIALS'] = '/Users/gil/git/ficc/creds.json'
 
@@ -101,6 +102,13 @@ REFERENCE_DATA_FEATURES = [
     "rdid_to_cusip_valid_to_date"
 ]
 
+FEATURES_TO_SKIP = [
+    'cusip', 'rdid', 'description', 'trace_ref_data_upload_datetime', 
+    'trace_ref_data_valid_from_date', 'trace_ref_data_valid_to_date',
+    'rdid_to_cusip_upload_datetime', 'rdid_to_cusip_valid_from_date', 
+    'rdid_to_cusip_valid_to_date'
+]
+
 def load_pickle_file_if_it_exists(pickle_filename: str, with_creation_date_time: bool = True):
     """Load pickle file using the notebook's pattern - objects are saved as (obj, timestamp)"""
     if os.path.exists(pickle_filename):
@@ -116,6 +124,16 @@ def load_pickle_file_if_it_exists(pickle_filename: str, with_creation_date_time:
     else:
         print(f'Could not find {pickle_filename}.')
         return None
+
+@run_five_times_before_raising_redis_connector_error
+def get_reference_data_from_redis(cusip: str):
+    """Get reference data from Redis with retry logic"""
+    return ref_redis_client.get(cusip)
+
+@run_five_times_before_raising_redis_connector_error  
+def get_trade_data_from_redis(cusip: str):
+    """Get trade data from Redis with retry logic"""
+    return trades_redis_client.get(cusip)
 
 def align_categorical_features(
         df: pd.DataFrame, 
@@ -182,11 +200,11 @@ def get_reference_data_and_most_recent_trade(cusip: str, quantity: int, trade_ty
     
     # Load encoders and features used for prediction:
     ENCODERS = load_pickle_file_if_it_exists('encoders.pkl')
-    features_and_label = load_pickle_file_if_it_exists('features_and_label.pkl')
-    FEATURES_USED_FOR_PREDICTION, _ = features_and_label
+    FEATURES_USED_FOR_PREDICTION, _ = load_pickle_file_if_it_exists('features_and_label.pkl')
+    # TODO: Delete  - FEATURES_USED_FOR_PREDICTION, _ = features_and_label
         
     # Get reference data from Redis:
-    ref_data_raw = ref_redis_client.get(cusip)
+    ref_data_raw = get_reference_data_from_redis(cusip)
 
     # Redis client is set with decode_responses=False, so data is already bytes?
     ref_data_deque = pickle.loads(ref_data_raw)
@@ -198,13 +216,10 @@ def get_reference_data_and_most_recent_trade(cusip: str, quantity: int, trade_ty
     # Convert numpy array to dictionary using REFERENCE_DATA_FEATURES as keys
     reference_data = {}
     for i, feature in enumerate(REFERENCE_DATA_FEATURES):
-        value = ref_array[i]
         # Skip features NOT needed for model prediction (IDs, timestamps, etc.)
-        if feature in ['cusip', 'rdid', 'description', 'trace_ref_data_upload_datetime', 
-                      'trace_ref_data_valid_from_date', 'trace_ref_data_valid_to_date',
-                      'rdid_to_cusip_upload_datetime', 'rdid_to_cusip_valid_from_date', 
-                      'rdid_to_cusip_valid_to_date']:
+        if feature in FEATURES_TO_SKIP:
             continue
+        value = ref_array[i]
         # Handle NaN values properly
         if pd.isna(value):
             reference_data[feature] = np.nan
@@ -215,7 +230,8 @@ def get_reference_data_and_most_recent_trade(cusip: str, quantity: int, trade_ty
 
     
     # Get trade history from Redis
-    trade_data_raw = trsdes_redis_client.get(cusip)
+    trade_data_raw = get_trade_data_from_redis(cusip)
+    
     if trade_data_raw:
         # Redis client is set with decode_responses=False, data is bytes?
         trade_data_deque = pickle.loads(trade_data_raw)
