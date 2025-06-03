@@ -7,13 +7,10 @@ Last updated: 2025-06-02
 
 import os
 import pickle
-import logging
 import pandas as pd
 import numpy as np
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from google.cloud import bigquery
-import lightgbm as lgb
 import redis
 
 
