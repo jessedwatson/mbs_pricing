@@ -290,12 +290,23 @@ def calculate_price(cusip, amount, trade_type):
             
     input_df, _ = get_reference_data_and_most_recent_trade(cusip, amount, trade_type)
     print(f"**calculate_price** Input dataframe created \n {input_df.to_markdown()}")
+    
     # Predict
     price = float(model.predict(input_df)[0])
     print(f"**calculate_price** Price predicted {price}")
     
+    # Extract features for the response that React expects
+    features = input_df.iloc[0]
+    
     return {
         "cusip": cusip,
-        "predicted_price": round(price, 3)
+        "predicted_price": round(price, 3),
+        "agency": str(features.get('agency', '')),
+        "program": str(features.get('mortgage_product', '')),  # mortgage_product maps to program
+        "coupon": float(features.get('coupon', 0)) if pd.notna(features.get('coupon')) else None,
+        "wam": float(features.get('wam', 0)) if pd.notna(features.get('wam')) else None,
+        "wala": float(features.get('wala', 0)) if pd.notna(features.get('wala')) else None,
+        "issue_date": None,  # Not available in our data
+        "maturity_date": None  # Not available in our data
     }
     

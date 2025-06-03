@@ -101,35 +101,30 @@ function MBSPricingResults({
                 <th style={styles.tableHeader}>Agency</th>
                 <th style={styles.tableHeader}>Program</th>
                 <th style={styles.tableHeader}>Coupon</th>
-                <th style={styles.tableHeader}>Maturity Date</th>
+                
                 <th style={styles.tableHeader}>WAM</th>
                 <th style={styles.tableHeader}>WALA</th>
-                <th style={styles.tableHeader}>Issue Date</th>
+                
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td style={styles.tableCell}>
-                  {referenceFeatures?.agency || "FNMA"}
+                  {referenceFeatures?.agency || "Error"}
                 </td>
                 <td style={styles.tableCell}>
-                  {referenceFeatures?.program || "CL"}
+                  {referenceFeatures?.program || "Error"}
                 </td>
                 <td style={styles.tableCell}>
-                  {referenceFeatures?.coupon || "4.500"}
+                  {referenceFeatures?.coupon || "Error"}
                 </td>
                 <td style={styles.tableCell}>
-                  {maturityDate || "04-01-2052"}
+                  {referenceFeatures?.wam || "Error"}
                 </td>
                 <td style={styles.tableCell}>
-                  {referenceFeatures?.wam || "346.4"}
+                  {referenceFeatures?.wala || "Error"}
                 </td>
-                <td style={styles.tableCell}>
-                  {referenceFeatures?.wala || "13.6"}
-                </td>
-                <td style={styles.tableCell}>
-                  {referenceFeatures?.issueDate || "01-15-2022"}
-                </td>
+
               </tr>
             </tbody>
           </Table>

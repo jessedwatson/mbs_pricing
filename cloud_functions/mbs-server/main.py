@@ -130,6 +130,7 @@ def main(request: Request):
         )
         
         # Return pricing response with CORS headers
+        print(f"pricing_result{pricing_result}")
         return make_response(jsonify(pricing_result), 200, headers)
         
     except Exception as e:
