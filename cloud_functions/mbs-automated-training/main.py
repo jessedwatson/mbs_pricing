@@ -81,7 +81,6 @@ def train_model(training_df: pd.DataFrame) -> lgb.Booster:
     lightgbm_model = train_lightgbm_model(training_df_without_extraneous_features, CATEGORICAL_FEATURES, LABEL)
     return lightgbm_model
 
-## compare accuracy to current model and only deploy if better TODO
 
 @function_timer
 def main():
@@ -91,7 +90,8 @@ def main():
     training_df = process_data(training_df, old_training_df)
     print(basic_feature_analysis(training_df, features_to_skip=FEATURES_NOT_USED_FOR_PREDICTION).to_markdown())
     lightgbm_model = train_model(training_df)
-    upload_unserialized_file_to_google_cloud_storage(f'automated_training/lightgbm_model_{now.strftime("%Y-%m-%d")}.pkl', lightgbm_model)
+    # TODO: compare accuracy to current model and only put it in the `accurate` folder if better, otherwise put it in the `inaccurate` folder; the server should deploy the most recent accurate model
+    upload_unserialized_file_to_google_cloud_storage(f'automated_training/lightgbm_models/accurate/lightgbm_model_{now.strftime("%Y-%m-%d")}.pkl', lightgbm_model)
 
 
 if __name__ == '__main__':
