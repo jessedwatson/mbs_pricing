@@ -69,7 +69,7 @@ def upload_unserialized_file_to_google_cloud_storage(file_name: str, df: pd.Data
     running the code in a cloud function the file may be too large to save (`/tmp/` is the only directory in which 
     a file can be written and the limit is 512 MB).'''
     buffer = io.BytesIO()
-    pickle.dump(df, buffer)
+    pickle.dump((df, datetime.now(ZoneInfo("America/New_York"))), buffer)
     buffer.seek(0)
 
     client = storage.Client()
