@@ -91,7 +91,7 @@ def main():
     print(basic_feature_analysis(training_df, features_to_skip=FEATURES_NOT_USED_FOR_PREDICTION).to_markdown())
     lightgbm_model = train_model(training_df)
     # TODO: compare accuracy to current model and only put it in the `accurate` folder if better, otherwise put it in the `inaccurate` folder; the server should deploy the most recent accurate model
-    upload_unserialized_file_to_google_cloud_storage(f'automated_training/lightgbm_models/accurate/lightgbm_model_{now.strftime("%Y-%m-%d")}.pkl', lightgbm_model)
+    upload_unserialized_file_to_google_cloud_storage(f'automated_training/lightgbm_models/accurate/lightgbm_model_{now.strftime("%Y-%m-%d")}.pkl', lightgbm_model, upload_creation_datetime=False)
 
 
 if __name__ == '__main__':

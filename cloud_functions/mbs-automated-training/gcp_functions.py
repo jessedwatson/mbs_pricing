@@ -63,13 +63,15 @@ def upload_pickle_file_to_google_cloud_storage(file_name: str, bucket_name: str 
 
 
 @run_multiple_times_before_failing((TooManyRequests,), 10)    # google.api_core.exceptions.TooManyRequests: 429 POST
-def upload_unserialized_file_to_google_cloud_storage(file_name: str, df: pd.DataFrame, bucket_name: str = GCP_STORAGE_BUCKET_NAME) -> None:
+def upload_unserialized_file_to_google_cloud_storage(file_name: str, unserialized_file, bucket_name: str = GCP_STORAGE_BUCKET_NAME, upload_creation_datetime: bool = True) -> None:
     '''This function is used to upload `df` to the cloud bucket `bucket_name` as a pickle file with name `file_name`. 
     This procedure allows uploadin the file to Google Cloud Storage withouth having to save the file locally. When 
     running the code in a cloud function the file may be too large to save (`/tmp/` is the only directory in which 
     a file can be written and the limit is 512 MB).'''
     buffer = io.BytesIO()
-    pickle.dump((df, datetime.now(ZoneInfo("America/New_York"))), buffer)
+    if upload_creation_datetime:
+        unserialized_file = (unserialized_file, datetime.now(ZoneInfo("America/New_York")))    # add the current date and time to the file so that it can be used to determine when the file was uploaded
+    pickle.dump(unserialized_file, buffer)
     buffer.seek(0)
 
     client = storage.Client()
