@@ -1,61 +1,75 @@
-def align_categorical_features(
-        df: pd.DataFrame, 
-        categorical_features: list, 
-        encoders: dict = None, 
-        performing_inference: bool = False
-    ) -> tuple[pd.DataFrame, dict]:
-    '''Need to align categorical features to ensure consistent ordering across different datasets since 
-    LightGBM treats categorical features as integer-encoded categories with a specific set of allowable 
-    values (category dtype). If two separate DataFrames are processed independently, their categorical 
-    features might have different internal category orders, even if the column names and dtypes match. 
-    When performing inference, we must use the encoders as the training data, and these cannot be 
-    generated from the input dataframe (data upon which we are performing inference).'''
-    if not performing_inference:
-        encoders_from_data = {
-            col: sorted(df[col].cat.categories)
-            for col in categorical_features
-            if col in df.columns
-        }
-        # Capture aligned & sorted category levels
-        if encoders is None:
-            encoders = encoders_from_data
-        else:
-            assert encoders == encoders_from_data, f"Encoders do not match. Encoders from data: {encoders_from_data}, Encoders from function: {encoders}"
-    else:
-        assert encoders is not None, "Encoders must be provided when performing inference."
+'''
+Author: Mitas Ray
+Date: 2025-04-15
+Last Editor: Mitas Ray
+Last Edit Date: 2025-06-03
+'''
+import time
+from functools import wraps
+from datetime import timedelta
+
+from auxiliary_variables import MATERIALIZED_TRADE_HISTORY_TABLE_NAME, QUERY_FEATURES
+
+
+MAX_RUNS = 10
+
+
+def remove_hours_and_fractional_seconds_beyond_3_digits(time):
+    '''This is identical to `ficc/app_engine/server/modules/ficc/utils/auxiliary_functions.py::remove_hours_and_fractional_seconds_beyond_3_digits(...).'''
+    time = str(time)[:-3]    # total of 6 digits after the decimal, so we keep everything but the last 3
+    return time[time.find(':') + 1:]    # remove the hours
+
+
+def function_timer(function_to_time):
+    '''This function is to be used as a decorator. It will print out the execution time of `function_to_time`. This is identical to 
+    `ficc/app_engine/server/modules/ficc/utils/auxiliary_functions.py::function_timer(...).'''
+    @wraps(function_to_time)    # used to ensure that the function name is still the same after applying the decorator when running tests: https://stackoverflow.com/questions/6312167/python-unittest-cant-call-decorated-test
+    def wrapper(*args, **kwargs):    # using the same formatting from https://docs.python.org/3/library/functools.html
+        print(f'INFO: Begin execution of {function_to_time.__name__}')    # python_logging.info(f'Begin execution of {function_to_time.__name__}')
+        start_time = time.time()
+        result = function_to_time(*args, **kwargs)
+        end_time = time.time()
+        print(f'INFO: Execution time of {function_to_time.__name__}: {remove_hours_and_fractional_seconds_beyond_3_digits(timedelta(seconds=end_time - start_time))}')    # python_logging.info(f'Execution time of {function_to_time.__name__}: {remove_hours_and_fractional_seconds_beyond_3_digits(timedelta(seconds=end_time - start_time))}')
+        return result
+    return wrapper
+
+
+def run_multiple_times_before_failing(error_types: tuple, max_runs: int = MAX_RUNS, exponential_backoff: bool = False):
+    '''This function returns a decorator. It will run `function` over and over again until it does not 
+    raise an Exception for a maximum of `max_runs` times. If `exponential_backoff` is set to `True`, then 
+    the wait time is increased exponentially, otherwise it is a constant value. This is identical to 
+    `ficc/app_engine/server/modules/ficc/utils/auxiliary_functions.py::run_multiple_times_before_failing(...).
+    NOTE: max_runs = 1 is the same functionality as not having this decorator.'''
+    def decorator(function):
+        @wraps(function)    # used to ensure that the function name is still the same after applying the decorator when running tests: https://stackoverflow.com/questions/6312167/python-unittest-cant-call-decorated-test
+        def wrapper(*args, **kwargs):    # using the same formatting from https://docs.python.org/3/library/functools.html
+            runs_so_far = 0
+            while runs_so_far < max_runs:
+                try:
+                    return function(*args, **kwargs)
+                except error_types as e:
+                    runs_so_far += 1
+                    if runs_so_far >= max_runs:
+                        print(f'WARNING: Already caught {type(e)}: {e}, {max_runs} times in {function.__name__}, so will now raise the error')    # python_logging.warning(f'Already caught {type(e)}: {e}, {max_runs} times in {function.__name__}, so will now raise the error')
+                        raise e
+                    print(f'WARNING: Caught {type(e)}: {e}, and will retry {function.__name__} {max_runs - runs_so_far} more times')    # python_logging.warning(f'Caught {type(e)}: {e}, and will retry {function.__name__} {max_runs - runs_so_far} more times')
+                    delay = min(2 ** (runs_so_far - 1), 10) if exponential_backoff else 1
+                    time.sleep(delay)    # have a delay to prevent overloading the server
+        return wrapper
+    return decorator
+
+
+def get_raw_data_query(start_date_time: str = None):
+    '''Create the SQL query to get the data from BigQuery. We use `dissemination_date` as a proxy for `publish_datetime` to 
+    get the most recent data since the last time the data was queried.'''
+    where_clause = ''
+    if start_date_time is not None:
+        where_clause = f'WHERE dissemination_date > "{start_date_time}"'    # `dissemination_date` is a proxy for `publish_datetime`
     
-    # Sort categories alphabetically for consistency
-    for col in categorical_features:
-        if col in df.columns:
-            df[col] = df[col].cat.set_categories(encoders[col])
-    
-    return df, encoders
-
-
-def convert_object_to_categorical(
-        df: pd.DataFrame, 
-        categorical_features: list = None, 
-        encoders: dict = None, 
-        performing_inference: bool = False
-    ) -> tuple[pd.DataFrame, list, dict]:
-    if categorical_features is None:
-        if encoders is None:
-            categorical_features = df.select_dtypes(include=['object']).columns.tolist()    # these should only contain features that are being used for prediction and so all object features should be categorical
-            print(f"Creating the categorical features since they were not provided ...")
-        else:
-            categorical_features = list(encoders.keys())
-            
-    print(f"Converting the following {len(categorical_features)} features to categorical: {categorical_features}")
-    print("Existing columns:", df.columns.tolist())
-    
-    missing = [col for col in categorical_features if col not in df.columns]
-    assert len(missing) == 0, f"Categorical features missing from the dataframe: {missing}."
-
-    df[categorical_features] = df[categorical_features].astype('category')
-    columns_with_category_dtype = df.select_dtypes(include=['category']).columns.tolist()
-    assert len(columns_with_category_dtype) == len(categorical_features), f"Not all categorical features were converted to category dtype. {len(columns_with_category_dtype)} out of {len(categorical_features)} were converted."
-
-    df, encoders = align_categorical_features(df, categorical_features, encoders, performing_inference=performing_inference)
-    if not performing_inference:
-        save_pickle_file(encoders, ENCODERS_PICKLE_FILENAME)
-    return df, categorical_features, encoders
+    query = f'''
+        SELECT {', '.join(QUERY_FEATURES)} 
+        FROM `{MATERIALIZED_TRADE_HISTORY_TABLE_NAME}` 
+        {where_clause}
+        ORDER BY execution_date_time DESC
+    '''
+    return query
