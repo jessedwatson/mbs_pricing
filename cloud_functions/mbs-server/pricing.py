@@ -12,6 +12,7 @@ import numpy as np
 import redis
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from google.cloud import storage
 from auxiliary_functions import run_five_times_before_raising_redis_connector_error
 
 
@@ -23,12 +24,38 @@ from auxiliary_functions import run_five_times_before_raising_redis_connector_er
 # -L 6379:10.252.29.123:6379 \ mbs-reference-data-deque
 # -L 6380:10.76.97.155:6379  # mbs-trade-history
 
-ref_redis_client = redis.Redis(host='localhost', port=6379, db=0, decode_responses=False) #10.252.29.123
-trades_redis_client = redis.Redis(host='localhost', port=6380, db=0, decode_responses=False) #10.76.97.155:6379
+ref_redis_client = redis.Redis(host='10.252.29.123', port=6379, db=0, decode_responses=False) #localhost | 10.252.29.123
+trades_redis_client = redis.Redis(host='10.76.97.155', port=6379, db=0, decode_responses=False) #localhost | 10.76.97.155
 
-os.environ['GOOGLE_APPLICATION_CREDENTIALS'] = '/Users/gil/git/ficc/creds.json'
+def get_latest_model_path():
+    """Get the latest model from GCS bucket"""
+    client = storage.Client()
+    bucket = client.bucket('mortgage-backed-securities')
+    
+    # List all model files in the path
+    blobs = bucket.list_blobs(prefix='automated_training/lightgbm_models/accurate/model_')
+    
+    # Get all model file names and sort by date
+    model_files = []
+    for blob in blobs:
+        if blob.name.endswith('.pkl'):
+            model_files.append(blob.name)
+    
+    if not model_files:
+        raise ValueError("No model files found in GCS bucket")
+    
+    # Sort to get the latest (files are named with dates YYYY-MM-DD)
+    latest_model = sorted(model_files)[-1]
+    
+    # Download the model to a temporary location
+    blob = bucket.blob(latest_model)
+    local_path = f"/tmp/{os.path.basename(latest_model)}"
+    blob.download_to_filename(local_path)
+    
+    print(f"Downloaded latest model: {latest_model}")
+    return local_path
 
-MODEL_PATH = "model.pkl"
+MODEL_PATH = None  # Will be set dynamically
 ENCODERS_PICKLE_FILENAME = 'encoders.pkl'
 FEATURES_AND_LABEL_PICKLE_FILENAME = 'features_and_label.pkl'
 TRADE_HISTORY_FEATURES = ['price', 'quantity', 'execution_date_time', 'trade_type']
@@ -285,6 +312,12 @@ def get_reference_data_and_most_recent_trade(cusip: str, quantity: int, trade_ty
     return all_features[FEATURES_USED_FOR_PREDICTION], all_features[extra_features]
 
 def calculate_price(cusip, amount, trade_type):
+    global MODEL_PATH
+    
+    # Get latest model if not already loaded
+    if MODEL_PATH is None:
+        MODEL_PATH = get_latest_model_path()
+    
     with open(MODEL_PATH, 'rb') as f:
         model = pickle.load(f)
             

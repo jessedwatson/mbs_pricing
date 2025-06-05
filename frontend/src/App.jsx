@@ -9,8 +9,9 @@ import { auth } from './services/auth';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './App.css';
 
-const REACT_APP_API_URL="http://localhost:8000"
-// const REACT_APP_API_URL="https://us-central1-eng-reactor-287421.cloudfunctions.net/mbs-server"
+//const REACT_APP_API_URL="http://localhost:8000"
+//const REACT_APP_API_URL="https://us-east1-eng-reactor-287421.cloudfunctions.net/mbs-server"
+const REACT_APP_API_URL="https://us-central1-eng-reactor-287421.cloudfunctions.net/mbs-server"
 
 function App() {  +7
   // Authentication state
@@ -87,9 +88,7 @@ function App() {  +7
         throw new Error(`API error: ${response.status}`);
       }
       
-      const data = await response.json();
-      debugger
-      setPricingResults({
+      const data = await response.json();      setPricingResults({
         cusip: searchValues.cusip.toUpperCase(),
         predictedPrice: data.predicted_price,
         referenceFeatures: {
@@ -152,8 +151,7 @@ function App() {  +7
                   MBS AI Pricing Engine
                 </h1>
                 <Alert variant="info" className="mb-4">
-                  <strong>Demo Version:</strong> This is an MVP demonstration of the MBS AI Pricing Engine. 
-                  Enter a CUSIP and trade amount to receive AI-generated pricing predictions.
+                  Enter a CUSIP and trade amount to receive AI-generated pricing predictions:
                 </Alert>
                 
                 <MBSSearchForm
