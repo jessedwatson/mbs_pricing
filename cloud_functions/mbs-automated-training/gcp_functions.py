@@ -143,7 +143,7 @@ def get_bq_results_if_pickle_file_does_not_exist(pickle_filename: str, query: st
         print(f'{pickle_filename} was created on {creation_date_time}.')
     else:
         print(f'Could not find {pickle_filename} so making query in BigQuery ...')
-        df = sqltodf(query, BQ_CLIENT)
+        df = sqltodf(query)
         if save_file_locally:
             with open(pickle_filename, 'wb') as f:
                 pickle.dump((df, query, datetime.now(ZoneInfo("America/New_York"))), f)

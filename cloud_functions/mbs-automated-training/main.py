@@ -8,6 +8,7 @@ Description: This script retrieves new MBS trade data, processes it, trains a Li
 '''
 from datetime import datetime
 from zoneinfo import ZoneInfo    # use `ZoneInfo` instead of `pytz` for Python >= 3.9
+import pickle
 
 import pandas as pd
 from sklearn.metrics import mean_absolute_error
@@ -27,6 +28,7 @@ UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE = True    # set to `False` when running 
 now = datetime.now(ZoneInfo('America/New_York'))
 
 
+@function_timer
 def get_old_and_new_data(get_new_data: bool = True) -> pd.DataFrame:
     '''This function retrieves new MBS trade data from BigQuery.'''
     old_training_df, old_training_df_creation_date_time = download_pickle_file_from_google_cloud_storage(f'automated_training/{PROCESSED_DATA_PICKLE_FILENAME}')
@@ -46,6 +48,7 @@ def get_old_and_new_data(get_new_data: bool = True) -> pd.DataFrame:
     return old_training_df, training_df
 
 
+@function_timer
 def process_data(training_df: pd.DataFrame, old_training_df: pd.DataFrame) -> pd.DataFrame:
     '''This function processes the raw data to prepare it for training and combines it with previously processed data.'''
     if training_df is None or len(training_df) == 0:
@@ -69,6 +72,9 @@ def process_data(training_df: pd.DataFrame, old_training_df: pd.DataFrame) -> pd
 
     if UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE:
         upload_unserialized_file_to_google_cloud_storage(f'automated_training/{PROCESSED_DATA_PICKLE_FILENAME}', training_df)
+    if RUNNING_LOCALLY:
+        with open(PROCESSED_DATA_PICKLE_FILENAME, 'wb') as f:
+            pickle.dump((training_df, datetime.now(ZoneInfo("America/New_York"))), f)    # save the processed data locally for testing purposes
     return training_df
 
 
