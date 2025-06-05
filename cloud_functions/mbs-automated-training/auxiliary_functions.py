@@ -65,6 +65,8 @@ def get_raw_data_query(start_date_time: str = None):
     where_clause = ''
     if start_date_time is not None:
         where_clause = f'WHERE dissemination_date > "{start_date_time}"'    # `dissemination_date` is a proxy for `publish_datetime`
+    else:
+        print('No start date time provided, so will return all data from the table. This is not recommended for large datasets.')
     
     query = f'''
         SELECT {', '.join(QUERY_FEATURES)} 

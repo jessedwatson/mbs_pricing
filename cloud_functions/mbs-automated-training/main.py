@@ -30,11 +30,11 @@ now = datetime.now(ZoneInfo('America/New_York'))
 def get_old_and_new_data(get_new_data: bool = True) -> pd.DataFrame:
     '''This function retrieves new MBS trade data from BigQuery.'''
     old_training_df, old_training_df_creation_date_time = download_pickle_file_from_google_cloud_storage(f'automated_training/{PROCESSED_DATA_PICKLE_FILENAME}')
-    if not get_new_data:
+    if not get_new_data and old_training_df is not None:
         return old_training_df, None    # if not getting new data, return the old training data and `None` for the new training data
     
     most_recent_dissemination_date_time = old_training_df['dissemination_date'].max() if old_training_df is not None else None
-    query = get_raw_data_query(most_recent_dissemination_date_time.strftime('%Y-%m-%d %H:%M:%S'))
+    query = get_raw_data_query(most_recent_dissemination_date_time.strftime('%Y-%m-%d %H:%M:%S') if most_recent_dissemination_date_time is not None else None)
     raw_data_file_name_addendum = f'_{now.strftime("%Y-%m-%d")}' if most_recent_dissemination_date_time is not None else ''
     raw_data_file_name = f'raw_data{raw_data_file_name_addendum}.pkl'
     training_df = get_bq_results_if_pickle_file_does_not_exist(raw_data_file_name, query, save_file_locally=RUNNING_LOCALLY)    # not saving the file locally when running the code in a cloud function because the file size is too large (`/tmp/` is the only directory in which a file can be written and the limit is 512 MB); pickle file may exist already only when running this script locally

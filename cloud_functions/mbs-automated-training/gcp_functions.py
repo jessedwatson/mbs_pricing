@@ -96,7 +96,7 @@ def download_pickle_file_from_google_cloud_storage(file_name: str, bucket_name: 
     blob = bucket.blob(file_name)
     if not blob.exists():    # `file_name` in `bucket_name` does not exist
         print(f'File {file_name} does not exist in {bucket_name}.')
-        return None
+        return None, None
     pickle_in = blob.download_as_string()
     data = pickle.loads(pickle_in)
     print(f'File {file_name} downloaded from {bucket_name}.')    # legacy debugging print statement
