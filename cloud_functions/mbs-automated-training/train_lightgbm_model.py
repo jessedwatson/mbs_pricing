@@ -2,8 +2,8 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-03
-Description: This script trains a LightGBM model.
+Last Edit Date: 2025-06-04
+Description: This script contains functions that train a LightGBM model.
 '''
 import numpy as np
 import pandas as pd
@@ -16,7 +16,7 @@ from auxiliary_variables import SPLIT, LIGHTGBM_MODEL_TRAINING_PARAMETERS
 from auxiliary_functions import function_timer
 
 
-def split_dataset(training_df: pd.DataFrame, categorical_features: list, label_column_name: str) -> tuple[lgb.Dataset, lgb.Dataset, lgb.Dataset]:
+def split_dataset(training_df: pd.DataFrame, categorical_features: list, label_column_name: str) -> tuple[tuple[lgb.Dataset, pd.DataFrame, pd.Series], tuple[lgb.Dataset, pd.DataFrame, pd.Series], tuple[lgb.Dataset, pd.DataFrame, pd.Series]]:
     '''Splits the dataset into training, validation, and test sets for LightGBM. 
     Select the test set as the first part of the split and then the training set 
     because the data is in reverse sorted order by `execution_date_time`'''
@@ -56,7 +56,7 @@ def get_feature_importance(model: lgb.Booster) -> pd.DataFrame:
 
 
 @function_timer
-def train_lightgbm_model(training_df: pd.DataFrame, categorical_features: list, label_column_name: str) -> lgb.Booster:
+def train_lightgbm_model(training_df: pd.DataFrame, categorical_features: list, label_column_name: str, return_test_set: bool = False) -> lgb.Booster:
     '''Trains a LightGBM model on the provided training DataFrame.'''
     (train_data, X_train, y_train), (valid_data, X_valid, y_valid), (test_data, X_test, y_test) = split_dataset(training_df, categorical_features, label_column_name)
     
@@ -84,4 +84,7 @@ def train_lightgbm_model(training_df: pd.DataFrame, categorical_features: list, 
     print('Mean Absolute Error if our model just predicted the last trade price:', mean_absolute_error(y_test, last_trade_price))
 
     print(get_feature_importance(model).to_markdown())
-    return model
+    if return_test_set:
+        return model, (test_data, X_test, y_test)
+    else:
+        return model

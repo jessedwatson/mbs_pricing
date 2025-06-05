@@ -2,7 +2,7 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-03
+Last Edit Date: 2025-06-04
 '''
 import io
 import os
@@ -99,6 +99,35 @@ def download_pickle_file_from_google_cloud_storage(file_name: str, bucket_name: 
     pickle_in = blob.download_as_string()
     data = pickle.loads(pickle_in)
     print(f'File {file_name} downloaded from {bucket_name}.')    # legacy debugging print statement
+    return data
+
+
+@run_multiple_times_before_failing((KeyError, urllib3.exceptions.SSLError, requests.exceptions.SSLError, TooManyRequests), 10)    # catches KeyError: 'email', KeyError: 'expires_in', urllib3.exceptions.SSLError: [SSL: DECRYPTION_FAILED_OR_BAD_RECORD_MAC] decryption failed or bad, requests.exceptions.SSLError: [SSL: DECRYPTION_FAILED_OR_BAD_RECORD_MAC] decryption failed or bad record mac, google.api_core.exceptions.TooManyRequests: 429 POST
+def download_most_recently_created_pickle_file_from_google_cloud_storage(prefix: str, bucket_name: str = GCP_STORAGE_BUCKET_NAME, file_has_creation_date_time: bool = True):
+    '''This function downloads the most recently created pickle file from the GCP storage bucket with the given prefix. 
+    The prefix is used to filter the files in the bucket. If `file_has_creation_date_time` is `True`, then the file is 
+    expected to be a tuple of (data, creation_date_time) where `creation_date_time` is a datetime object.'''
+    bucket = STORAGE_CLIENT.bucket(bucket_name)
+    blobs = bucket.list_blobs(prefix=prefix)
+    
+    most_recent_blob = None
+    for blob in blobs:
+        if blob.name.endswith('.pkl'):
+            if most_recent_blob is None or blob.updated > most_recent_blob.updated:
+                most_recent_blob = blob
+    
+    if most_recent_blob is None:
+        print(f'No pickle files found with prefix {prefix} in bucket {bucket_name}.')
+        return None
+    
+    pickle_in = most_recent_blob.download_as_string()
+    data = pickle.loads(pickle_in)
+    
+    if file_has_creation_date_time:
+        data, creation_date_time = data
+        print(f'Most recent file {most_recent_blob.name} downloaded from {bucket_name} with creation date time {creation_date_time}.')
+    else:
+        print(f'Most recent file {most_recent_blob.name} downloaded from {bucket_name}.')
     return data
 
 
