@@ -40,8 +40,8 @@ def get_sequence_key(timestamp):
 def get_latest_sequence_number(timestamp):
     '''Retrieve the latest sequence number for the given day.'''
     key = get_sequence_key(timestamp)
-    value = trade_history_metadata_redis_client.get(key)
-    number = int(value) if value is not None else int(-1)
+    value = get_value_for_key_in_redis(trade_history_metadata_redis_client, key) 
+    number = int(value) if value is not None else -1
     print(f"[Redis GET] {key} = {number}")
     return number, key
 
@@ -77,6 +77,8 @@ def get_mbs_trade_messages():
 
     return messages_df, latest_seq, redis_key
 
+
+#The following functions up to main were copied and/or modified from https://github.com/Ficc-ai/ficc/blob/ac3f8561883092f9080d94e6d6ff16a747d6b1ed/cloud_functions/fast-trade-history-redis-update-v2/main.py#L305
 
 @run_five_times_before_raising_redis_connector_error
 def key_exists_in_redis(redis_client, key):

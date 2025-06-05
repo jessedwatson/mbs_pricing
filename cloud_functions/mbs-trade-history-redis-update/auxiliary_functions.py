@@ -2,7 +2,7 @@
 Author: Jese Watson
 Date: 2025-05-22
 Last Editor: Jese Watson
-Last Edit Date: 2025-06-02
+Last Edit Date: 2025-06-05
 '''
 
 from functools import wraps
@@ -21,13 +21,22 @@ from pandas.api.types import is_datetime64_any_dtype as is_datetime
 
 from google.cloud import storage, bigquery
 
-from auxiliary_variables import  YEAR_MONTH_DAY, HOUR_MIN_SEC\
+from auxiliary_variables import  YEAR_MONTH_DAY, HOUR_MIN_SEC
 
 bq_client = bigquery.Client()
 
 
 def sqltodf(sql):
+    """
+    Executes a SQL query using the BigQuery client and returns the result as a pandas DataFrame.
+
+    Note:
+    - This function uses the default BigQuery client `.query().to_dataframe()` method, which is appropriate for MBS trade history update.
+    - For large queries, consider using the BigQuery Storage API for better performance.
+    """
     return bq_client.query(sql).to_dataframe()
+
+# The following functions were copied from https://github.com/Ficc-ai/ficc/blob/ac3f8561883092f9080d94e6d6ff16a747d6b1ed/cloud_functions/fast-trade-history-redis-update-v2/auxiliary_functions.py#L27 onward. 
 
 def function_timer(function_to_time):
     '''This function is to be used as a decorator. It will print out the execution time of `function_to_time`.'''
@@ -42,7 +51,8 @@ def function_timer(function_to_time):
     return wrapper
 
 def run_multiple_times_before_raising_error(errors, max_runs):    # using the same formatting from https://stackoverflow.com/questions/10176226/how-do-i-pass-extra-arguments-to-a-python-decorator
-    '''This function customizes the returned decorator for a custom list of `errors` and a number of `max_runs`.'''
+    '''This function customizes the returned decorator for a custom list of `errors` and a number of `max_runs`.
+    '''
     def run_multiple_times_before_failing(function):
         '''This function is to be used as a decorator. It will run `function` over and over again until it does not 
         raise an Exception for a maximum of `max_runs` (specified below) times. `max_runs = 1` is the same functionality 
