@@ -4,6 +4,7 @@ Date: 2025-04-15
 Last Editor: Mitas Ray
 Last Edit Date: 2025-06-04
 Description: This script retrieves new MBS trade data, processes it, trains a LightGBM model, evaluates its performance and saves it to Google Cloud Storage.
+             NOTE: when deploying this script to Google Cloud Run, the environment of the base image must be Ubuntu Full instead of Ubuntu since Ubuntu does not include libgomp.so.1 which is needed for LightGBM.
              NOTE: when testing: (1) set `UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE` to `False` to avoid uploading files to GCS, (2) set `RUNNING_LOCALLY` to `True` to save files locally, (3) call `get_old_and_new_data(...)` with `get_new_data=False` to skip fetching new data from BigQuery, (4) set credentials appropriately in `gcp_functions.py`.
 '''
 import os
