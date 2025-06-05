@@ -6,6 +6,7 @@ Last Edit Date: 2025-06-04
 Description: This script retrieves new MBS trade data, processes it, trains a LightGBM model, evaluates its performance and saves it to Google Cloud Storage.
              NOTE: when testing: (1) set `UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE` to `False` to avoid uploading files to GCS, (2) set `RUNNING_LOCALLY` to `True` to save files locally, (3) call `get_old_and_new_data(...)` with `get_new_data=False` to skip fetching new data from BigQuery, (4) set credentials appropriately in `gcp_functions.py`.
 '''
+import os
 from datetime import datetime
 from zoneinfo import ZoneInfo    # use `ZoneInfo` instead of `pytz` for Python >= 3.9
 import pickle
@@ -137,14 +138,28 @@ def compare_mae_to_currently_deployed_model(lightgbm_model: lgb.Booster, X_test:
 def main():
     '''Main function to run the automated training process.'''
     print(f'Starting automated training at {now.strftime("%Y-%m-%d %H:%M:%S")}')
-    old_training_df, training_df = get_old_and_new_data()
-    training_df = process_data(training_df, old_training_df)
+
+    if RUNNING_LOCALLY and os.path.exists(PROCESSED_DATA_PICKLE_FILENAME):
+        print(f'Loading processed data from {PROCESSED_DATA_PICKLE_FILENAME} ...')
+        with open(PROCESSED_DATA_PICKLE_FILENAME, 'rb') as f:
+            training_df, training_df_creation_date_time = pickle.load(f)
+        print(f'Processed data was created on {training_df_creation_date_time}.')
+    else:
+        old_training_df, training_df = get_old_and_new_data()
+        training_df = process_data(training_df, old_training_df)
+    
     print(basic_feature_analysis(training_df, features_to_skip=FEATURES_NOT_USED_FOR_PREDICTION).to_markdown())
     lightgbm_model, (_, X_test, y_test) = train_model(training_df, return_test_set=True)
     new_model_is_more_accurate_than_previous_model = compare_mae_to_currently_deployed_model(lightgbm_model, X_test, y_test)
+    
+    lightgbm_model_filename = f'model_{now.strftime("%Y-%m-%d")}.pkl'
     if UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE:
         folder = 'accurate' if new_model_is_more_accurate_than_previous_model else 'inaccurate'
-        upload_unserialized_file_to_google_cloud_storage(f'automated_training/lightgbm_models/{folder}/lightgbm_model_{now.strftime("%Y-%m-%d")}.pkl', lightgbm_model, upload_creation_datetime=False)
+        upload_unserialized_file_to_google_cloud_storage(f'automated_training/lightgbm_models/{folder}/{lightgbm_model_filename}', lightgbm_model, upload_creation_datetime=False)
+    if RUNNING_LOCALLY:
+        with open(lightgbm_model_filename, 'wb') as f:
+            pickle.dump(lightgbm_model, f)    # save the model locally for testing purposes
+        print(f'Model saved to {lightgbm_model_filename}')
 
 
 if __name__ == '__main__':
