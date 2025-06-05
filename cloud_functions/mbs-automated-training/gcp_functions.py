@@ -18,11 +18,10 @@ from google.cloud import bigquery, bigquery_storage, storage
 from google.api_core.exceptions import TooManyRequests
 from google.auth.exceptions import DefaultCredentialsError
 
-from auxiliary_variables import FILES_DIRECTORY
 from auxiliary_functions import run_multiple_times_before_failing
 
 
-GCP_STORAGE_BUCKET_NAME = 'mbs'    # this is the name of the bucket where all data related to MBS automated training is stored
+GCP_STORAGE_BUCKET_NAME = 'mortgage-backed-securities'    # this is the name of the bucket where all data related to MBS automated training is stored
 
 
 def get_creds():
@@ -34,6 +33,7 @@ def get_creds():
 @run_multiple_times_before_failing((DefaultCredentialsError,))    # transient error that occurs during times of high volume usage
 def get_bq_client():
     '''This is identical to `ficc/app_engine/server/modules/auxiliary_variables.py::get_bq_client(...).`'''
+    get_creds()
     return bigquery.Client()
 BQ_CLIENT = get_bq_client()
 
@@ -41,6 +41,7 @@ BQ_CLIENT = get_bq_client()
 @run_multiple_times_before_failing((DefaultCredentialsError,))    # transient error that occurs during times of high volume usage
 def get_storage_client():
     '''This is identical to `ficc/app_engine/server/modules/auxiliary_variables.py::get_storage_client(...).`'''
+    get_creds()
     return storage.Client()
 STORAGE_CLIENT = get_storage_client()
 
@@ -131,7 +132,7 @@ def download_most_recently_created_pickle_file_from_google_cloud_storage(prefix:
     return data
 
 
-def get_bq_results_if_pickle_file_does_not_exist(pickle_filename: str, query: str, directory: str = FILES_DIRECTORY, save_file_locally: bool = True) -> pd.DataFrame:
+def get_bq_results_if_pickle_file_does_not_exist(pickle_filename: str, query: str, directory: str = '', save_file_locally: bool = True) -> pd.DataFrame:
     """If the pickle file exists, load the dataframe from it. Otherwise, run the query and save the dataframe to the pickle file."""
     pickle_filename = f'{directory}{pickle_filename}'
     if os.path.exists(pickle_filename):

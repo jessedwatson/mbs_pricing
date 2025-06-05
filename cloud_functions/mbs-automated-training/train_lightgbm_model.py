@@ -83,7 +83,7 @@ def train_lightgbm_model(training_df: pd.DataFrame, categorical_features: list, 
     last_trade_price = X_test['last_price'].fillna(y_train_mean)
     print('Mean Absolute Error if our model just predicted the last trade price:', mean_absolute_error(y_test, last_trade_price))
 
-    print(get_feature_importance(model).to_markdown())
+    print(get_feature_importance(model).to_markdown(floatfmt=".0f"))
     if return_test_set:
         return model, (test_data, X_test, y_test)
     else:

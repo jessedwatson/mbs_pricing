@@ -4,7 +4,7 @@ Date: 2025-04-15
 Last Editor: Mitas Ray
 Last Edit Date: 2025-06-04
 Description: This script retrieves new MBS trade data, processes it, trains a LightGBM model, evaluates its performance and saves it to Google Cloud Storage.
-             NOTE: when testing, consider: (1) setting `UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE` to `False` to avoid uploading files to GCS, (2) setting `RUNNING_LOCALLY` to `True` to save files locally, and (3) calling `get_old_and_new_data(...)` with `get_new_data=False` to skip fetching new data from BigQuery.
+             NOTE: when testing: (1) set `UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE` to `False` to avoid uploading files to GCS, (2) set `RUNNING_LOCALLY` to `True` to save files locally, (3) call `get_old_and_new_data(...)` with `get_new_data=False` to skip fetching new data from BigQuery, (4) set credentials appropriately in `gcp_functions.py`.
 '''
 from datetime import datetime
 from zoneinfo import ZoneInfo    # use `ZoneInfo` instead of `pytz` for Python >= 3.9
@@ -14,11 +14,11 @@ from sklearn.metrics import mean_absolute_error
 
 import lightgbm as lgb
 
-from auxiliary_variables import PROCESSED_DATA_PICKLE_FILENAME, TRADE_HISTORY_FEATURES, FEATURES_NOT_USED_FOR_PREDICTION
-from auxiliary_functions import function_timer
+from auxiliary_variables import PROCESSED_DATA_PICKLE_FILENAME, ENCODERS_PICKLE_FILENAME, TRADE_HISTORY_FEATURES, FEATURES_NOT_USED_FOR_PREDICTION
+from auxiliary_functions import function_timer, get_raw_data_query
 from feature_engineering import convert_object_to_categorical, basic_feature_analysis, get_most_recent_trade_from_history
 from train_lightgbm_model import train_lightgbm_model
-from gcp_functions import get_bq_results_if_pickle_file_does_not_exist, download_pickle_file_from_google_cloud_storage, download_most_recently_created_pickle_file_from_google_cloud_storage, upload_unserialized_file_to_google_cloud_storage, get_raw_data_query
+from gcp_functions import get_bq_results_if_pickle_file_does_not_exist, download_pickle_file_from_google_cloud_storage, download_most_recently_created_pickle_file_from_google_cloud_storage, upload_unserialized_file_to_google_cloud_storage
 
 
 RUNNING_LOCALLY = False    # set to `True` when running the code locally
@@ -83,7 +83,6 @@ def get_features_and_label() -> tuple[list, str]:
 
 def get_encoders() -> dict:
     '''This function retrieves the encoders used for categorical features from a pickle file stored in Google Cloud Storage.'''
-    ENCODERS_PICKLE_FILENAME = 'encoders.pkl'
     encoders, _ = download_pickle_file_from_google_cloud_storage(f'automated_training/{ENCODERS_PICKLE_FILENAME}')
     return encoders
 
@@ -91,7 +90,10 @@ def get_encoders() -> dict:
 def train_model(training_df: pd.DataFrame, return_test_set: bool = False) -> lgb.Booster:
     FEATURES_USED_FOR_PREDICTION, LABEL = get_features_and_label()
 
-    training_df_without_extraneous_features = training_df.drop(columns=FEATURES_NOT_USED_FOR_PREDICTION)
+    original_columns_set = set(training_df.columns)
+    extraneous_features = [feature for feature in FEATURES_NOT_USED_FOR_PREDICTION if feature in original_columns_set]
+    print(f'Dropping the following extraneous features from the training DataFrame: {extraneous_features}')
+    training_df_without_extraneous_features = training_df.drop(columns=extraneous_features)
     features_used_for_prediction_from_dataframe = [feature for feature in training_df_without_extraneous_features.columns.tolist() if feature != LABEL]
     assert features_used_for_prediction_from_dataframe == FEATURES_USED_FOR_PREDICTION, (
         f'Features used for prediction have changed since the last time they were saved. Please delete `features_and_label.pkl` and run again. '
