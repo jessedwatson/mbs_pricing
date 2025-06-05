@@ -15,7 +15,7 @@ from sklearn.metrics import mean_absolute_error
 
 import lightgbm as lgb
 
-from auxiliary_variables import PROCESSED_DATA_PICKLE_FILENAME, ENCODERS_PICKLE_FILENAME, TRADE_HISTORY_FEATURES, FEATURES_NOT_USED_FOR_PREDICTION
+from auxiliary_variables import PROCESSED_DATA_PICKLE_FILENAME, ENCODERS_PICKLE_FILENAME, TRADE_HISTORY_FEATURES, TRADE_HISTORY, FEATURES_NOT_USED_FOR_PREDICTION
 from auxiliary_functions import function_timer, get_raw_data_query
 from feature_engineering import convert_object_to_categorical, basic_feature_analysis, get_most_recent_trade_from_history
 from train_lightgbm_model import train_lightgbm_model
@@ -61,7 +61,7 @@ def process_data(training_df: pd.DataFrame, old_training_df: pd.DataFrame) -> pd
     training_df = pd.concat([training_df.drop(columns='most_recent_trade'), most_recent_trade_df], axis=1)
 
     training_df['last_seconds_ago'] = (training_df['execution_date_time'] - training_df['last_execution_date_time']).dt.total_seconds()
-    training_df = training_df.drop(columns=['last_execution_date_time'])
+    training_df = training_df.drop(columns=['last_execution_date_time'] + TRADE_HISTORY)    # drop the trade history column since it requires a lot of memory and is no longer needed
 
     if old_training_df is not None:
         training_df = pd.concat([training_df, old_training_df])    # concatenate with the new data first to maintain descending order of `execution_date_time`
