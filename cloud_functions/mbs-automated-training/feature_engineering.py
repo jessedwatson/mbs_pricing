@@ -86,7 +86,6 @@ def convert_object_to_categorical(
             categorical_features = list(encoders.keys())
             
     print(f"Converting the following {len(categorical_features)} features to categorical: {categorical_features}")
-    print("Existing columns:", df.columns.tolist())
     
     missing = [col for col in categorical_features if col not in df.columns]
     assert len(missing) == 0, f"Categorical features missing from the dataframe: {missing}."
