@@ -2,7 +2,7 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-03
+Last Edit Date: 2025-06-06
 '''
 import time
 from functools import wraps
@@ -74,4 +74,6 @@ def get_raw_data_query(start_date_time: str = None):
         {where_clause}
         ORDER BY execution_date_time DESC
     '''
+    print('Using the following query to get the raw data from BigQuery:')
+    print(query)
     return query
