@@ -2,7 +2,7 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-06
+Last Edit Date: 2025-06-09
 Description: This script retrieves new MBS trade data, processes it, trains a LightGBM model, evaluates its performance and saves it to Google Cloud Storage.
              NOTE: when deploying this script to Google Cloud Run, the environment of the base image must be Ubuntu Full instead of Ubuntu since Ubuntu does not include libgomp.so.1 which is needed for LightGBM.
              NOTE: when testing: (1) set `UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE` to `False` to avoid uploading files to GCS, (2) set `RUNNING_LOCALLY` to `True` to save files locally, (3) call `get_old_and_new_data(...)` with `get_new_data=False` to skip fetching new data from BigQuery, (4) set credentials appropriately in `gcp_functions.py`.
@@ -18,10 +18,11 @@ from sklearn.metrics import mean_absolute_error
 import lightgbm as lgb
 
 from auxiliary_variables import PROCESSED_DATA_PICKLE_FILENAME, ENCODERS_PICKLE_FILENAME, TRADE_HISTORY_FEATURES, TRADE_HISTORY, FEATURES_NOT_USED_FOR_PREDICTION
-from auxiliary_functions import function_timer, get_raw_data_query
+from auxiliary_functions import function_timer, get_raw_data_query, check_if_previous_business_day_is_a_holiday
 from feature_engineering import convert_object_to_categorical, basic_feature_analysis, get_most_recent_trade_from_history
 from train_lightgbm_model import train_lightgbm_model
 from gcp_functions import get_bq_results_if_pickle_file_does_not_exist, download_pickle_file_from_google_cloud_storage, download_most_recently_created_pickle_file_from_google_cloud_storage, upload_unserialized_file_to_google_cloud_storage
+from email_functions import send_no_new_data_email
 
 
 RUNNING_LOCALLY = False    # set to `True` when running the code locally
@@ -42,12 +43,15 @@ def get_old_and_new_data(get_new_data: bool = True) -> pd.DataFrame:
     raw_data_file_name_addendum = f'_{now.strftime("%Y-%m-%d")}' if most_recent_dissemination_date_time is not None else ''
     raw_data_file_name = f'raw_data{raw_data_file_name_addendum}.pkl'
     training_df = get_bq_results_if_pickle_file_does_not_exist(raw_data_file_name, query, save_file_locally=RUNNING_LOCALLY)    # not saving the file locally when running the code in a cloud function because the file size is too large (`/tmp/` is the only directory in which a file can be written and the limit is 512 MB); pickle file may exist already only when running this script locally
-    if UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE:
-        upload_unserialized_file_to_google_cloud_storage(f'automated_training/raw_data/{raw_data_file_name}', training_df)
+    num_new_rows = len(training_df)
+    print(f'{num_new_rows} new rows of raw data retrieved from BigQuery')
     
-    training_df = training_df.rename(columns={"CUSIP": "cusip"})    # when `MATERIALIZED_TRADE_HISTORY_TABLE_NAME` was being created, cusip was accidentally written as CUSIP
-    print(f'{len(training_df)} new rows of raw data retrieved from BigQuery')
-    return old_training_df, training_df
+    if num_new_rows > 0:
+        if UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE:
+            upload_unserialized_file_to_google_cloud_storage(f'automated_training/raw_data/{raw_data_file_name}', training_df)
+        training_df = training_df.rename(columns={"CUSIP": "cusip"})    # when `MATERIALIZED_TRADE_HISTORY_TABLE_NAME` was being created, cusip was accidentally written as CUSIP
+    
+    return old_training_df, training_df, query
 
 
 @function_timer
@@ -125,8 +129,8 @@ def compare_mae_to_currently_deployed_model(lightgbm_model: lgb.Booster, X_test:
         return True    # if no currently deployed model, assume the new model is more accurate
     currently_deployed_model_mae = mean_absolute_error(currently_deployed_model.predict(X_test), y_test)
     new_model_mae = mean_absolute_error(lightgbm_model.predict(X_test), y_test)
-    print(f'Currently deployed model MAE: {currently_deployed_model_mae:.4f}')
-    print(f'New model MAE: {new_model_mae:.4f}')
+    print(f'Currently deployed model MAE: {currently_deployed_model_mae}')
+    print(f'New model MAE: {new_model_mae}')
     if new_model_mae <= currently_deployed_model_mae:
         print('New model is more accurate than the currently deployed model.')
         return True
@@ -146,7 +150,14 @@ def main(args):
             training_df, training_df_creation_date_time = pickle.load(f)
         print(f'Processed data was created on {training_df_creation_date_time}.')
     else:
-        old_training_df, training_df = get_old_and_new_data()
+        old_training_df, training_df, new_data_query = get_old_and_new_data()
+        if len(training_df) == 0:
+            previous_business_day_is_a_holiday = check_if_previous_business_day_is_a_holiday(now)
+            if previous_business_day_is_a_holiday:
+                print('No new data for MBS, but this is expected since the previous business day was a holiday. Exiting without training a new model.')
+            else:
+                send_no_new_data_email(f'No new data for MBS. This is unexpected because the previous business day was not a holiday.', new_data_query)
+            return 'SUCCESS'    # if no new data, exit without training a new model
         training_df = process_data(training_df, old_training_df)
     
     print(basic_feature_analysis(training_df, features_to_skip=FEATURES_NOT_USED_FOR_PREDICTION).to_markdown())

@@ -2,14 +2,20 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-06
+Last Edit Date: 2025-06-09
 '''
 import time
 from functools import wraps
-from datetime import timedelta
+from datetime import datetime, timedelta
+
+from pandas.tseries.offsets import CustomBusinessDay
+from pandas.tseries.holiday import USFederalHolidayCalendar
+from pandas.tseries.offsets import BusinessDay
 
 from auxiliary_variables import MATERIALIZED_TRADE_HISTORY_TABLE_NAME, QUERY_FEATURES
 
+
+BUSINESS_DAY = CustomBusinessDay(calendar=USFederalHolidayCalendar())    # used to skip over holidays when adding or subtracting business days
 
 MAX_RUNS = 10
 
@@ -77,3 +83,10 @@ def get_raw_data_query(start_date_time: str = None):
     print('Using the following query to get the raw data from BigQuery:')
     print(query)
     return query
+
+
+def check_if_previous_week_day_is_a_holiday(datetime_of_interest: datetime) -> bool:
+    '''In all cases, `datetime_of_interest` should be the current datetime.'''
+    previous_week_day = datetime_of_interest - BusinessDay(1)    # get the previous week day
+    previous_business_day = previous_week_day - BUSINESS_DAY    # get the previous business day
+    return previous_week_day != previous_business_day    # if the previous week day is not a business day, then it is a holiday
