@@ -18,7 +18,7 @@ from sklearn.metrics import mean_absolute_error
 import lightgbm as lgb
 
 from auxiliary_variables import PROCESSED_DATA_PICKLE_FILENAME, ENCODERS_PICKLE_FILENAME, TRADE_HISTORY_FEATURES, TRADE_HISTORY, FEATURES_NOT_USED_FOR_PREDICTION
-from auxiliary_functions import function_timer, get_raw_data_query, check_if_previous_business_day_is_a_holiday
+from auxiliary_functions import function_timer, get_raw_data_query, check_if_previous_week_day_is_a_holiday
 from feature_engineering import convert_object_to_categorical, basic_feature_analysis, get_most_recent_trade_from_history
 from train_lightgbm_model import train_lightgbm_model
 from gcp_functions import get_bq_results_if_pickle_file_does_not_exist, download_pickle_file_from_google_cloud_storage, download_most_recently_created_pickle_file_from_google_cloud_storage, upload_unserialized_file_to_google_cloud_storage
@@ -152,7 +152,7 @@ def main(args):
     else:
         old_training_df, training_df, new_data_query = get_old_and_new_data()
         if len(training_df) == 0:
-            previous_business_day_is_a_holiday = check_if_previous_business_day_is_a_holiday(now)
+            previous_business_day_is_a_holiday = check_if_previous_week_day_is_a_holiday(now)
             if previous_business_day_is_a_holiday:
                 print('No new data for MBS, but this is expected since the previous business day was a holiday. Exiting without training a new model.')
             else:
