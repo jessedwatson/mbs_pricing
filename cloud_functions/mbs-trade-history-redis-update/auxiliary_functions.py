@@ -1,8 +1,8 @@
 '''
 Author: Jese Watson
 Date: 2025-05-22
-Last Editor: Jese Watson
-Last Edit Date: 2025-06-05
+Last Editor: Jesse Watson
+Last Edit Date: 2025-06-10
 '''
 
 from functools import wraps
@@ -77,6 +77,7 @@ def run_multiple_times_before_raising_error(errors, max_runs):    # using the sa
 def run_five_times_before_raising_redis_connector_error(function):
     return run_multiple_times_before_raising_error((redis.exceptions.ConnectionError, redis.exceptions.TimeoutError), 5)(function)
 
+def convert_to_date(date):
     '''Converts an object, either of type pd.Timestamp or datetime.datetime to a 
     datetime.date object.'''
     if isinstance(date, pd.Timestamp): date = date.to_pydatetime()
