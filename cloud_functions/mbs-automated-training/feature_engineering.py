@@ -2,14 +2,14 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-03
+Last Edit Date: 2025-06-10
 Description: This script contains functions for feature engineering and data preprocessing for MBS trade data.
 '''
 import numpy as np
 import pandas as pd
 
 from auxiliary_variables import ENCODERS_PICKLE_FILENAME
-from gcp_functions import upload_pickle_file_to_google_cloud_storage
+from gcp_functions import upload_unserialized_file_to_google_cloud_storage
 
 
 def get_most_recent_trade_from_history(trade_history: np.ndarray | None) -> dict:
@@ -97,5 +97,5 @@ def convert_object_to_categorical(
     encoders_were_not_passed_in = encoders is None
     df, encoders = align_categorical_features(df, categorical_features, encoders, performing_inference=performing_inference)
     if not performing_inference and encoders_were_not_passed_in:
-        upload_pickle_file_to_google_cloud_storage(encoders, ENCODERS_PICKLE_FILENAME)
+        upload_unserialized_file_to_google_cloud_storage(f'automated_training/{ENCODERS_PICKLE_FILENAME}', encoders)
     return df, categorical_features, encoders

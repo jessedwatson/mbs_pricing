@@ -81,7 +81,7 @@ def upload_unserialized_file_to_google_cloud_storage(file_name: str, unserialize
 
     # Upload directly from memory
     blob.upload_from_file(buffer, content_type='application/octet-stream')
-    print(f'DataFrame uploaded to Google cloud storage: {bucket_name}/{file_name}.')
+    print(f'File uploaded to Google cloud storage: {bucket_name}/{file_name}.')
 
 
 @run_multiple_times_before_failing((KeyError, urllib3.exceptions.SSLError, requests.exceptions.SSLError, TooManyRequests), 10)    # catches KeyError: 'email', KeyError: 'expires_in', urllib3.exceptions.SSLError: [SSL: DECRYPTION_FAILED_OR_BAD_RECORD_MAC] decryption failed or bad, requests.exceptions.SSLError: [SSL: DECRYPTION_FAILED_OR_BAD_RECORD_MAC] decryption failed or bad record mac, google.api_core.exceptions.TooManyRequests: 429 POST
