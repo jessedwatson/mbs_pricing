@@ -2,7 +2,7 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-04
+Last Edit Date: 2025-06-10
 '''
 PROCESSED_DATA_PICKLE_FILENAME = 'processed_data.pkl'
 ENCODERS_PICKLE_FILENAME = 'encoders.pkl'
@@ -35,7 +35,8 @@ QUERY_FEATURES = [
     'agency', 
     'mortgage_product', 
     'amortization_type', 
-    'change_indicator'
+    'change_indicator', 
+    'message_seq_number'
 ]
 
 SPLIT = 0.9    # (0.9 * 0.9) 81% training, (0.9 * 0.1) 9% validation, (0.1) 10% test

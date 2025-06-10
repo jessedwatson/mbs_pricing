@@ -2,7 +2,7 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-09
+Last Edit Date: 2025-06-10
 Description: This script retrieves new MBS trade data, processes it, trains a LightGBM model, evaluates its performance and saves it to Google Cloud Storage.
              NOTE: when deploying this script to Google Cloud Run, the environment of the base image must be Ubuntu Full instead of Ubuntu since Ubuntu does not include libgomp.so.1 which is needed for LightGBM.
              NOTE: when testing: (1) set `UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE` to `False` to avoid uploading files to GCS, (2) set `RUNNING_LOCALLY` to `True` to save files locally, (3) call `get_old_and_new_data(...)` with `get_new_data=False` to skip fetching new data from BigQuery, (4) set credentials appropriately in `gcp_functions.py`.
@@ -47,8 +47,8 @@ def get_old_and_new_data(get_new_data: bool = True) -> pd.DataFrame:
     print(f'{num_new_rows} new rows of raw data retrieved from BigQuery')
     
     if num_new_rows > 0:
-        if UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE:
-            upload_unserialized_file_to_google_cloud_storage(f'automated_training/raw_data/{raw_data_file_name}', training_df)
+        # if UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE:
+        #     upload_unserialized_file_to_google_cloud_storage(f'automated_training/raw_data/{raw_data_file_name}', training_df)
         training_df = training_df.rename(columns={"CUSIP": "cusip"})    # when `MATERIALIZED_TRADE_HISTORY_TABLE_NAME` was being created, cusip was accidentally written as CUSIP
     
     return old_training_df, training_df, query
@@ -68,11 +68,13 @@ def process_data(training_df: pd.DataFrame, old_training_df: pd.DataFrame) -> pd
 
     training_df['last_seconds_ago'] = (training_df['execution_date_time'] - training_df['last_execution_date_time']).dt.total_seconds()
     training_df = training_df.drop(columns=['last_execution_date_time'] + TRADE_HISTORY)    # drop the trade history column since it requires a lot of memory and is no longer needed
+    training_df = training_df.sort_values(by=['dissemination_date', 'message_seq_number'], ascending=[False, False])    # top most row is the most recent dissemination date and largest sequence number (`message_seq_number`)
+    training_df = training_df.drop(columns='message_seq_number')    # drop `message_seq_number` since the original processed data file did not contain it, so concatenation will fail if the new data contains it
 
     if old_training_df is not None:
         training_df = pd.concat([training_df, old_training_df])    # concatenate with the new data first to maintain descending order of `execution_date_time`
-        training_df = training_df.sort_values(by=['dissemination_date', 'sequence_number'], ascending=[False, False])    # top most row is the most recent dissemination date and largest sequence number
-        training_df = training_df.drop_duplicates(subset=['trade_id', 'cusip'], keep='first')    # keep the most recent trade for each `trade_id` based on `dissemination_date` and `sequence_number`
+        training_df = training_df.sort_values(by='dissemination_date', ascending=False)    # top most row is the most recent dissemination date; pandas sorting is stable so message_seq_number will stay in descending order for the same `dissemination_date`
+        training_df = training_df.drop_duplicates(subset=['trade_id', 'cusip'], keep='first')    # keep the most recent trade for each `trade_id` based on `dissemination_date` and `message_seq_number`
         training_df = training_df[training_df['mbs_message_type'] != 2]    # remove trades with `mbs_message_type` 2 (cancellations) since these trades have been cancelled and should not be used for training
         training_df = training_df.sort_values(by='execution_date_time', ascending=False)    # sort by `execution_date_time` in descending order so downstream ML operations correctly use the most recent trades first when performing train / validation/ test splits
 
