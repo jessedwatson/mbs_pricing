@@ -9,13 +9,16 @@ from functools import wraps
 from datetime import datetime, timedelta
 
 from pandas.tseries.offsets import CustomBusinessDay
-from pandas.tseries.holiday import USFederalHolidayCalendar
+from pandas.tseries.holiday import USFederalHolidayCalendar, GoodFriday    # used to create a business day defined on the US federal holiday calendar that can be added or subtracted to a datetime
 from pandas.tseries.offsets import BusinessDay as WeekDay    # changing the name for clarity and to avoid confusion since effectively `BusinessDay` refers to a week day so when decrementing with this variable, we can go backwards in terms of week days
 
 from auxiliary_variables import MATERIALIZED_TRADE_HISTORY_TABLE_NAME, QUERY_FEATURES
 
 
-BUSINESS_DAY = CustomBusinessDay(calendar=USFederalHolidayCalendar())    # used to skip over holidays when adding or subtracting business days
+class USHolidayCalendarWithGoodFriday(USFederalHolidayCalendar):
+    rules = USFederalHolidayCalendar.rules + [GoodFriday]
+BUSINESS_DAY = CustomBusinessDay(calendar=USHolidayCalendarWithGoodFriday())    # used to skip over holidays when adding or subtracting business days
+
 
 MAX_RUNS = 10
 
