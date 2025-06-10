@@ -75,7 +75,7 @@ def process_data(training_df: pd.DataFrame, old_training_df: pd.DataFrame) -> pd
         training_df = pd.concat([training_df, old_training_df])    # concatenate with the new data first to maintain descending order of `execution_date_time`
         training_df = training_df.sort_values(by='dissemination_date', ascending=False)    # top most row is the most recent dissemination date; pandas sorting is stable so message_seq_number will stay in descending order for the same `dissemination_date`
         training_df = training_df.drop_duplicates(subset=['trade_id', 'cusip'], keep='first')    # keep the most recent trade for each `trade_id` based on `dissemination_date` and `message_seq_number`
-        training_df = training_df[training_df['mbs_message_type'] != 2]    # remove trades with `mbs_message_type` 2 (cancellations) since these trades have been cancelled and should not be used for training
+        # training_df = training_df[training_df['mbs_message_type'] != 2]    # remove trades with `mbs_message_type` 2 (cancellations) since these trades have been cancelled and should not be used for training
         training_df = training_df.sort_values(by='execution_date_time', ascending=False)    # sort by `execution_date_time` in descending order so downstream ML operations correctly use the most recent trades first when performing train / validation/ test splits
 
     if UPLOADING_FILES_TO_GOOGLE_CLOUD_STORAGE:
