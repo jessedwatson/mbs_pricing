@@ -2,7 +2,7 @@
 Author: Mitas Ray
 Date: 2025-04-15
 Last Editor: Mitas Ray
-Last Edit Date: 2025-06-09
+Last Edit Date: 2025-06-10
 Description: This module contains functions for sending emails, specifically for notifying when there is no new data.
 '''
 import smtplib
@@ -40,7 +40,7 @@ def send_email(message: str, subject: str, sender_email: str = SENDER_EMAIL, rec
             sender_password = 'ztwbwrzdqsucetbg'
             server.login(sender_email, sender_password)
             for receiver in recipients:
-                server.sendmail(sender_email, receiver, message.as_string())
+                server.sendmail(sender_email, receiver, msg.as_string())
         except Exception as e:
             print(e)
         finally:
