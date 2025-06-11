@@ -10,8 +10,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import './App.css';
 
 //const REACT_APP_API_URL="http://localhost:8000"
-//const REACT_APP_API_URL="https://us-east1-eng-reactor-287421.cloudfunctions.net/mbs-server"
-const REACT_APP_API_URL="https://us-central1-eng-reactor-287421.cloudfunctions.net/mbs-server"
+const REACT_APP_API_URL="https://us-east1-eng-reactor-287421.cloudfunctions.net/mbs-server"
 
 function App() {  +7
   // Authentication state
