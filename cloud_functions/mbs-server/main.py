@@ -109,19 +109,9 @@ def main(request: Request):
         # Extract parameters
         cusip = data.get("cusip", "").upper()
         amount = data.get("amount", 0)
-        trade_type = data.get("trade_type", "")
-        reporting_party_type = data.get("reporting_party_type", "")  # D/T
-        reporting_party_side = data.get("reporting_party_side", "")  # 1/0
+        trade_type = data.get("trade_type", "").lower()
         token = data.get("token", "")
         
-        # For backward compatibility
-        counterparty_type = trade_type
-        
-        logger.info(f"Pricing request for CUSIP {cusip}, amount: {amount}, " 
-                   f"reporting_party_type: {reporting_party_type}, "
-                   f"counterparty_type: {counterparty_type}, "
-                   f"reporting_party_side: {reporting_party_side}")
-
         # Verify authentication
         if not token:
             logger.error("Missing authentication token")
@@ -136,12 +126,11 @@ def main(request: Request):
         pricing_result = calculate_price(
             cusip=cusip,
             amount=amount,
-            reporting_party_type=reporting_party_type,
-            counterparty_type=counterparty_type,
-            reporting_party_side=reporting_party_side
+            trade_type=trade_type,
         )
         
         # Return pricing response with CORS headers
+        print(f"pricing_result{pricing_result}")
         return make_response(jsonify(pricing_result), 200, headers)
         
     except Exception as e:
